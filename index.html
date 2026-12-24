@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10222b">
+<title>Hidden Archives Studio</title>
+<style>
+:root{--bg:#10222b;--card:#18313c;--ink:#e9e4d6;--dim:#a3b5b8;--brass:#d2a64c;--line:#2d4a56}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,sans-serif;padding:0 14px 40px}
+h1{font:700 28px Georgia,serif;margin:18px 0 4px;border-bottom:3px double var(--brass)}
+nav{display:flex;gap:8px;position:sticky;top:0;background:var(--bg);padding:10px 0}
+button,select,textarea{font:inherit;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:9px 14px}
+button{cursor:pointer}.go,nav .on{background:var(--brass);color:#10222b;border-color:var(--brass);font-weight:700}
+article{border-inline-start:4px solid var(--brass);background:var(--card);padding:10px 14px;margin:14px 0}
+article h3,.en{direction:ltr;text-align:left;margin:4px 0}
+img{width:100%;max-height:260px;object-fit:contain;background:#000}
+a{color:var(--brass)}small{color:var(--dim)}textarea{width:100%;min-height:220px;direction:ltr}
+</style>
+</head>
+<body>
+<h1 dir="ltr">Hidden Archives</h1>
+<nav><button id="t0">اكتشاف</button><button id="t1">المشروع</button></nav>
+<main id="m"></main>
+<script>
+const CATS={"ألغاز بحرية":"ghost ship mystery disappearance","أشخاص مفقودون":"unexplained disappearance expedition","أحداث منسية":"forgotten disaster 19th century","حضارات مفقودة":"lost city archaeological discovery","قصص نجاة":"survival stranded shipwreck true story","قضايا غير محلولة":"unsolved historical mystery","عمليات سرية":"intitle:Operation declassified covert mission"};
+let P=null,found=[],tab=0;
+try{P=JSON.parse(localStorage.getItem('ha'))}catch(e){}
+const save=()=>{try{localStorage.setItem('ha',JSON.stringify(P))}catch(e){msg('تعذّر الحفظ على هذا الهاتف')}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s||'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const strip=s=>new DOMParser().parseFromString(s||'','text/html').body.textContent.trim();
+const msg=t=>{const e=$('st');if(e)e.textContent=t};
+async function api(host,q){
+  const r=await fetch(`https://${host}/w/api.php?`+new URLSearchParams({action:'query',format:'json',origin:'*',...q}));
+  if(!r.ok)throw Error(r.status);
+  return Object.values((await r.json()).query?.pages||{});
+}
+async function discover(){
+  msg('جارٍ البحث…');
+  try{
+    const pages=await api('en.wikipedia.org',{generator:'search',gsrsearch:CATS[$('cat').value],gsrlimit:20,gsroffset:Math.floor(Math.random()*3)*20,prop:'extracts|info|description',exintro:1,explaintext:1,exlimit:20,inprop:'url'});
+    found=pages.filter(p=>p.extract&&p.extract.length>300&&!/\b(book|novel|novella|story by|film|series|poem|play|painting|game|album|song)\b/i.test(p.description||'')&&/\b(1[5-9]\d\d|20[0-2]\d)\b/.test(p.extract.slice(0,400))&&/\b(was|were)\b/.test(p.extract.slice(0,400))&&!/^List of/.test(p.title)&&!/\b(novels?|novellas?|films?|video games?|television|TV|seasons?|series|episodes?|animated|sitcom|comics?|manga|anime|album|song|band|musical|fiction|fictional)\b/i.test(p.title+' '+p.extract.slice(0,300))).sort(()=>Math.random()-.5).slice(0,8);
+    render();msg(found.length?'':'لم تظهر نتائج، اضغط البحث مرة أخرى');
+  }catch(e){msg('فشل الاتصال بويكيبيديا، تحقق من الإنترنت وأعد المحاولة')}
+}
+function pick(i){
+  if(P&&!confirm('سيُستبدل المشروع الحالي. نزّل ملفه أولاً إن أردت الاحتفاظ به. نكمل؟'))return;
+  const p=found[i];P={title:p.title,url:p.fullurl,text:p.extract,images:[],script:''};save();tab=1;render();
+}
+let imgs=[];
+function license(l){
+  if(/NC|ND/.test(l))return'⛔ مقيّدة، لا تستخدمها';
+  if(/public domain|CC0/i.test(l))return'✅ ملكية عامة بحسب كومنز';
+  if(/^CC BY/i.test(l))return'✅ تجاري مع ذكر المصدر'+(/SA/.test(l)?' (ومشاركة بالمثل)':'');
+  return'⚠️ الترخيص غير مؤكد';
+}
+async function findImg(){
+  msg('جارٍ البحث عن الصور…');
+  try{
+    const r=await api('commons.wikimedia.org',{generator:'search',gsrsearch:$('q').value,gsrnamespace:6,gsrlimit:24,prop:'imageinfo',iiprop:'url|extmetadata|mime',iiurlwidth:500});
+    imgs=r.filter(p=>p.imageinfo?.[0].mime.startsWith('image/')).map(p=>{const i=p.imageinfo[0],m=i.extmetadata||{};return{name:p.title.slice(5),thumb:i.thumburl,page:i.descriptionurl,lic:strip(m.LicenseShortName?.value)||'?',by:strip(m.Artist?.value)||'غير معروف',date:strip(m.DateTimeOriginal?.value)}});
+    $('g').innerHTML=imgs.map((x,i)=>card(x,`<button onclick="add(${i})">أضف للمشروع</button>`)).join('');
+    msg(imgs.length?'':'لا توجد صور، جرّب كلمات أقصر بالإنجليزية');
+  }catch(e){msg('فشل البحث عن الصور، أعد المحاولة')}
+}
+const card=(x,btn)=>`<article><img loading="lazy" src="${esc(x.thumb)}" alt="${esc(x.name)}"><div class="en">${esc(x.name)}<br><small>${esc(x.by)} ${esc(x.date)}<br>${esc(x.lic)}</small></div><div>${license(x.lic)}</div><a href="${esc(x.page)}" target="_blank">المصدر والترخيص</a> ${btn}</article>`;
+function add(i){if(!P.images.some(x=>x.page===imgs[i].page)){P.images.push(imgs[i]);save();chosen()}msg('أُضيفت')}
+function dropImg(i){P.images.splice(i,1);save();chosen()}
+function chosen(){$('ch').innerHTML=P.images.map((x,i)=>card(x,`<button onclick="dropImg(${i})">إزالة</button>`)).join('')}
+function count(){const n=(P.script.match(/\S+/g)||[]).length;$('wc').textContent=`${n} كلمة، حوالي ${(n/148).toFixed(1)} دقيقة (الهدف 2200 إلى 3100 كلمة)`}
+function copyPrompt(){
+  const t=`Write a 15-20 minute documentary narration (2200-3100 words, American English) about "${P.title}". Research first, using primary sources, archives and academic work. Never invent facts or quotes. Label each claim: verified, strongly supported, disputed, theory, or unknown. Cite a real source link per section. Structure: hook, introduction, background, events in order, evidence, competing explanations, open questions, conclusion. Then give an Arabic translation. Starting point: ${P.url}`;
+  navigator.clipboard.writeText(t).then(()=>msg('نُسخ الطلب')).catch(()=>prompt('انسخ الطلب',t));
+}
+function download(){
+  const t=`${P.title}\n${P.url}\n\nSCRIPT\n${P.script}\n\nIMAGE CREDITS\n`+P.images.map(x=>`${x.name} | ${x.by} | ${x.lic} | ${x.page}`).join('\n')+`\nWikipedia text: CC BY-SA 4.0`;
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));a.download='project.txt';a.click();
+}
+function render(){
+  $('t0').className=tab?'':'on';$('t1').className=tab?'on':'';
+  let h='<p id="st" role="status"></p>';
+  if(!tab)h=`<select id="cat">${Object.keys(CATS).map(c=>`<option>${c}</option>`).join('')}</select> <button class="go" onclick="discover()">ابحث عن قصص</button><br><small>المصدر ويكيبيديا: نقطة بداية فقط. تحقق من مراجع كل قصة قبل اعتمادها.</small>`+h+found.map((p,i)=>`<article><h3>${esc(p.title)}</h3><p class="en">${esc(p.extract.slice(0,380))}…</p><a href="${esc(p.fullurl)}" target="_blank">المقال ومراجعه</a> · <a href="https://translate.google.com/translate?sl=en&tl=ar&u=${encodeURIComponent(p.fullurl)}" target="_blank">بالعربية</a><br><button class="go" onclick="pick(${i})">اختر هذه القصة</button></article>`).join('');
+  else if(!P)h+='<p>لا يوجد مشروع بعد. اختر قصة من تبويب اكتشاف.</p>';
+  else h+=`<h3 class="en">${esc(P.title)}</h3><a href="${esc(P.url)}" target="_blank">المصدر</a><h2>الصور</h2><textarea id="q" style="min-height:0" rows="1">${esc(P.title)}</textarea><button class="go" onclick="findImg()">ابحث في ويكيميديا كومنز</button><div id="g"></div><h2>صورك المختارة</h2><div id="ch"></div><h2>السكربت</h2><button onclick="copyPrompt()">انسخ طلب كتابة السكربت</button><p><small>الصقه في Claude أو Gemini مع تفعيل البحث، ثم الصق الناتج هنا.</small></p><textarea id="s" oninput="P.script=this.value;save();count()">${esc(P.script)}</textarea><p id="wc"></p><button class="go" onclick="download()">نزّل ملف المشروع</button>`;
+  $('m').innerHTML=h;
+  if(tab&&P){chosen();count()}
+}
+$('t0').onclick=()=>{tab=0;render()};$('t1').onclick=()=>{tab=1;render()};
+render();
+</script>
+</body>
+</html>
